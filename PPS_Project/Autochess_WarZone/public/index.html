@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AutoChess: WARZONE</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* --- WARZONE THEME --- */
+        body {
+            font-family: 'Roboto', sans-serif;
+            color: #ddd;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            overflow-y: scroll; 
+            
+            /* BACKGROUND IMAGE */
+            background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), 
+                              url('autochess_logo.png'); 
+            background-size: cover; 
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-attachment: fixed;
+            background-color: rgba(0, 0, 0, 0.5);
+            background-blend-mode: multiply;
+        }
+
+        h1 {
+            font-family: 'Black Ops One', cursive;
+            font-size: 3rem; 
+            color: #d32f2f;
+            text-transform: uppercase;
+            text-shadow: 0 0 15px rgba(255, 0, 0, 0.7);
+            margin: 20px 0 10px 0;
+            letter-spacing: 3px;
+        }
+
+        .main-container { 
+            position: relative; 
+            display: flex; 
+            gap: 20px; 
+            align-items: flex-start; 
+            margin-top: 20px; 
+            z-index: 10;
+        }
+
+        #board-container {
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 3px solid #666;
+            box-shadow: 0 0 25px rgba(255, 255, 255, 0.2);
+        }
+
+        #board { width: 500px; } 
+
+        /* --- MOVE HISTORY --- */
+        .history-panel {
+            width: 260px; 
+            height: 250px; 
+            background: rgba(30, 30, 30, 0.9);
+            border: 1px solid #555;
+            border-radius: 4px;
+            padding: 15px;
+            overflow-y: auto; 
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+            margin-top: 20px;
+        }
+
+        #history-list {
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #00e5ff; 
+            word-wrap: break-word;
+        }
+
+        /* --- HUD --- */
+        .hud {
+            width: 260px;
+            background: rgba(30, 30, 30, 0.9);
+            border: 1px solid #555;
+            padding: 20px;
+            border-radius: 4px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        .clock {
+            font-family: 'Black Ops One', monospace;
+            font-size: 2.5rem;
+            color: #fff;
+            text-align: center;
+            background: #000;
+            border: 2px solid #333;
+            padding: 10px;
+            margin-bottom: 15px;
+        }
+        .clock.active { border-color: #d32f2f; box-shadow: 0 0 15px #d32f2f; }
+
+        .btn-war {
+            width: 100%; padding: 15px;
+            font-family: 'Black Ops One', cursive;
+            font-size: 1.2rem;
+            background: #d32f2f; color: white;
+            border: none; cursor: pointer;
+            text-shadow: 1px 1px 0 #000;
+            transition: transform 0.1s;
+        }
+        .btn-war:hover { background: #b71c1c; transform: scale(1.05); }
+
+        /* --- STATUS TEXT --- */
+        #status {
+            margin: 15px 0;
+            text-align: center;
+            color: #d32f2f;
+            font-weight: bold;
+            min-height: 1.2em;
+        }
+        .status-error {
+            color: #ff0000 !important;
+            text-shadow: 0 0 10px #ff0000;
+            animation: shake 0.3s;
+        }
+
+        /* --- OVERLAYS --- */
+        #game-over-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            width: 100vw; height: 100vh; background: rgba(0,0,0,0.95);
+            display: none; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 9999; backdrop-filter: blur(8px);
+        }
+
+        #game-result-text {
+            font-family: 'Black Ops One', cursive; font-size: 5rem; margin-bottom: 20px;
+            text-shadow: 0 0 30px currentColor; text-align: center; line-height: 1.1;
+        }
+
+        /* --- ANIMATIONS --- */
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        .flying-piece {
+            position: absolute; width: 60px; height: 60px; pointer-events: none; z-index: 1000;
+            transition: all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .flying-piece.dead {
+            top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) scale(0) rotate(720deg) !important; opacity: 0;
+        }
+
+        /* --- HIGHLIGHTS --- */
+        .highlight-legal {
+            background: rgba(0, 255, 0, 0.4); width: 50%; height: 50%; border-radius: 50%;
+            position: absolute; top: 25%; left: 25%; pointer-events: none;
+        }
+        .highlight-kill {
+            background: transparent; box-shadow: inset 0 0 10px 5px rgba(255, 0, 0, 0.7); width: 100%; height: 100%;
+            position: absolute; top: 0; left: 0; pointer-events: none;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-over-overlay">
+        <div id="game-result-text">VICTORY</div>
+        <button class="btn-war" onclick="location.reload()" style="width: 280px;">REMATCH</button>
+    </div>
+
+    <h1>AUTOCHESS WARZONE</h1>
+
+    <div class="main-container">
+        
+        <div class="history-panel">
+            <div style="font-family: 'Black Ops One', cursive; margin-bottom: 10px; color: #ff9800;">MOVE LOG</div>
+            <div id="history-list"></div>
+        </div>
+
+        <div id="board-container">
+            <div id="board"></div>
+            <div id="status" style="text-align: center; color: #00e5ff; margin-top: 10px;">STANDBY</div>
+        </div>
+
+        <div class="right-column">
+            <div class="hud">
+                <div style="color:#aaa; font-size:0.8em; margin-bottom:5px;">ENEMY CPU</div>
+                <div id="clock-black" class="clock">05:00</div>
+                
+                <div style="color:#aaa; font-size:0.8em; margin-bottom:5px; margin-top:20px;">COMMANDER</div>
+                <div id="clock-white" class="clock">05:00</div>
+
+                <button class="btn-war" onclick="startGame()">INITIATE</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="snd-move" src="sounds/move.mp3"></audio>
+    <audio id="snd-capture" src="sounds/capture.mp3"></audio>
+    <audio id="snd-check" src="sounds/check.mp3"></audio>
+    <audio id="snd-win" src="sounds/win.mp3"></audio>
+    <audio id="snd-lose" src="sounds/lose.mp3"></audio>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+
+    <script>
+        var board = null;
+        var game = new Chess();
+        var socket = io();
+        var moveHistory = "";
+        var whiteTime = 300, blackTime = 300, timerInterval = null, gameActive = false;
+        var moveNumber = 1; 
+
+        function pieceTheme (piece) {
+            return 'https://chessboardjs.com/img/chesspieces/wikipedia/' + piece + '.png';
+        }
+
+        function playSound(type) {
+            var snd = document.getElementById('snd-' + type);
+            if (snd) { 
+                snd.currentTime = 0; 
+                var playPromise = snd.play();
+                if (playPromise !== undefined) { playPromise.catch(error => {}); }
+            }
+        }
+
+        function animateCapture(square, pieceCode) {
+            var $square = $('#board .square-' + square);
+            var offset = $square.offset();
+            var imgUrl = pieceTheme(pieceCode);
+            var $ghost = $('<img src="' + imgUrl + '" class="flying-piece">');
+            
+            $('body').append($ghost);
+            $ghost.css({ top: offset.top + 5, left: offset.left + 5 });
+
+            setTimeout(() => { $ghost.addClass('dead'); }, 20);
+            setTimeout(() => { $ghost.remove(); }, 700);
+
+            $('body').addClass('shake');
+            setTimeout(() => $('body').removeClass('shake'), 500);
+        }
+
+        function removeHighlights () {
+            $('.highlight-legal').remove();
+            $('.highlight-kill').remove();
+        }
+
+        function showLegalMoves (square) {
+            var moves = game.moves({ square: square, verbose: true });
+            if (moves.length === 0) return;
+
+            moves.forEach(function (move) {
+                var $sq = $('#board .square-' + move.to);
+                if (move.captured) {
+                    $sq.append('<div class="highlight-kill"></div>');
+                } else {
+                    $sq.append('<div class="highlight-legal"></div>');
+                }
+            });
+        }
+        
+        function updateHistory(move) {
+            var historyList = document.getElementById('history-list');
+            var pgn = game.pgn().split(' ').pop();
+            
+            if (game.turn() === 'w') {
+                moveNumber++;
+                historyList.innerHTML += '<br>' + (moveNumber-1) + '. ' + pgn;
+            } else {
+                 historyList.innerHTML += ' ' + pgn;
+            }
+            
+            historyList.scrollTop = historyList.scrollHeight;
+        }
+
+        function onDragStart (source, piece) {
+            if (!gameActive || game.game_over()) return false;
+            if (piece.search(/^b/) !== -1) return false;
+        }
+
+        function onMouseoverSquare (square, piece) {
+            if (!gameActive) return;
+            if (game.turn() === 'w' && piece && piece.search(/^w/) !== -1) {
+                showLegalMoves(square);
+            }
+        }
+
+        function onMouseoutSquare () { removeHighlights(); }
+
+        function onDrop (source, target) {
+            removeHighlights();
+            var targetPiece = game.get(target);
+            var move = game.move({ from: source, to: target, promotion: 'q' });
+            
+            if (move === null) {
+                var statusEl = document.getElementById('status');
+                var originalText = statusEl.innerText;
+                statusEl.innerText = "THIS WAR DOESN'T NEED ILLEGAL MOVES";
+                statusEl.classList.add('status-error');
+                setTimeout(() => {
+                    statusEl.innerText = originalText;
+                    statusEl.classList.remove('status-error');
+                }, 2000);
+                return 'snapback';
+            }
+
+            if (move.captured) {
+                // Final Fix: Group logic correctly to avoid syntax error
+                var victimCode = ((game.turn() === 'w') ? 'w' : 'b') + move.captured.toUpperCase();
+                animateCapture(target, victimCode);
+                playSound('capture');
+            } else {
+                playSound('move');
+            }
+
+            updateStatus();
+            var uciMove = source + target + (move.promotion ? move.promotion : "");
+            moveHistory += " " + uciMove;
+            
+            socket.emit('humanMove', { history: moveHistory.trim() });
+            startClock('b');
+            updateHistory(move);
+        }
+
+        function onSnapEnd () { board.position(game.fen()); }
+
+        function startGame() {
+            playSound('move'); 
+            whiteTime = blackTime = 300;
+            game.reset();
+            board.position('start');
+            moveHistory = "";
+            moveNumber = 1;
+            document.getElementById('history-list').innerHTML = '';
+            gameActive = true;
+            $('#game-over-overlay').css('display', 'none');
+            updateClockDisplay();
+            document.getElementById('status').innerText = "WARZONE ACTIVE";
+            startClock('w');
+        }
+
+        function startClock(turn) {
+            clearInterval(timerInterval);
+            $('.clock').removeClass('active');
+            var id = (turn === 'w') ? 'clock-white' : 'clock-black';
+            document.getElementById(id).classList.add('active');
+
+            timerInterval = setInterval(function() {
+                if(turn === 'w') whiteTime--; else blackTime--;
+                updateClockDisplay();
+                if(whiteTime <= 0 || blackTime <= 0) endGame(turn === 'w' ? 'black' : 'white');
+            }, 1000);
+        }
+
+        function updateClockDisplay() {
+            document.getElementById('clock-white').innerText = fmt(whiteTime);
+            document.getElementById('clock-black').innerText = fmt(blackTime);
+        }
+
+        function fmt(s) {
+            var m = Math.floor(s / 60);
+            var sec = s % 60;
+            return (m<10?'0':'') + m + ":" + (sec<10?'0':'') + sec;
+        }
+
+        function updateStatus() {
+            if (game.in_checkmate()) {
+                var winner = (game.turn() === 'w') ? 'black' : 'white';
+                endGame(winner);
+                return;
+            }
+            if (game.in_draw()) {
+                endGame('draw');
+                return;
+            }
+            
+            var statusText = (game.turn() === 'w' ? 'YOUR MOVE' : 'ENEMY THINKING...');
+            if (game.in_check()) { 
+                statusText = "WARNING: CHECK!";
+                playSound('check'); 
+            }
+            
+            var statusEl = document.getElementById('status');
+            statusEl.classList.remove('status-error');
+            statusEl.innerText = statusText;
+        }
+
+        function endGame(winner) {
+            gameActive = false;
+            clearInterval(timerInterval);
+            
+            var $overlay = $('#game-over-overlay');
+            var $text = $('#game-result-text');
+            
+            $overlay.css('display', 'flex');
+            
+            if (winner === 'white') {
+                $text.text("VICTORY").css('color', '#4caf50');
+                playSound('win');
+            } else if (winner === 'draw') {
+                $text.text("OBJECTIVE FAILED. NOT DEFEATED.").css('color', '#ff9800');
+                playSound('lose');
+            } else {
+                $text.text("CHALLENGE AGAIN").css('color', '#d32f2f');
+                playSound('lose');
+            }
+        }
+
+        var config = {
+            draggable: true,
+            position: 'start',
+            onDragStart: onDragStart,
+            onDrop: onDrop,
+            onSnapEnd: onSnapEnd,
+            onMouseoutSquare: onMouseoutSquare,
+            onMouseoverSquare: onMouseoverSquare,
+            pieceTheme: pieceTheme
+        };
+        board = Chessboard('board', config);
+
+        socket.on('engineMove', (bestMove) => {
+            var from = bestMove.substring(0, 2);
+            var to = bestMove.substring(2, 4);
+            var promotion = bestMove.length > 4 ? bestMove.substring(4, 5) : undefined;
+
+            var targetSquare = game.get(to);
+            if (targetSquare) {
+                // Final Logic Fix for Engine Move
+                var victimCode = ((game.turn() === 'w') ? 'w' : 'b') + targetSquare.type.toUpperCase();
+                animateCapture(to, victimCode);
+                playSound('capture');
+            } else {
+                playSound('move');
+            }
+
+            game.move({ from: from, to: to, promotion: promotion });
+            board.position(game.fen());
+            
+            var uciMove = from + to + (promotion ? promotion : "");
+            moveHistory += " " + uciMove;
+            updateStatus();
+            startClock('w');
+            updateHistory(uciMove);
+        });
+    </script>
+</body>
+</html>
